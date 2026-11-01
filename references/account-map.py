@@ -4,12 +4,16 @@
 Reads the in-scope .rs files and writes a Markdown account map: one entry per
 instruction handler (accounts, signer/mut/owner/type, PDA seeds and bump source,
 init/close, constraints, CPIs, state written, gating) plus an auto-highlighted
-"Review leads" section. The map is a list of LEADS for the hacking agents, never a
+"Review leads" section. The map is a list of leads for source reviewers, never a
 list of findings.
 
 Python 3.8+ standard library only. No network, no writes except --out.
 
-  python3 account-map.py --out .rust-auditor/runs/STAMP/account-map.md FILE...
+  python3 account-map.py --target /source/repository --out /external/run/account-map.md FILE...
+
+When --out is used, the resolved destination must be outside every input file's
+target repository. Inputs must resolve beneath the explicit target without any
+symlinked path component.
 
 Anchor (#[derive(Accounts)] + #[program]) is parsed structurally. Native
 solana-program and Pinocchio handlers are parsed heuristically; any cell the
@@ -1805,19 +1809,41 @@ def render_common(md, res):
 
 
 def main(argv):
-    out_path, files = None, []
+    out_path, target_root, files = None, None, []
     i = 0
     while i < len(argv):
         if argv[i] == "--out":
             if i + 1 >= len(argv):
                 print("account-map.py: --out needs a path", file=sys.stderr); return 2
             out_path = argv[i + 1]; i += 2
+        elif argv[i] == "--target":
+            if i + 1 >= len(argv):
+                print("account-map.py: --target needs a path", file=sys.stderr); return 2
+            target_root = os.path.realpath(os.path.abspath(argv[i + 1])); i += 2
         elif argv[i] in ("-h", "--help"):
             print(__doc__); return 0
         else:
             files.append(argv[i]); i += 1
     if not files and not sys.stdin.isatty():
         files = [l.strip() for l in sys.stdin if l.strip()]
+    if not target_root or not os.path.isdir(target_root):
+        print("account-map.py: --target must name an existing directory", file=sys.stderr)
+        return 2
+    unsafe = []
+    for source in files:
+        if not source.endswith(".rs"):
+            continue
+        lexical = os.path.abspath(source)
+        resolved = os.path.realpath(lexical)
+        try:
+            inside_target = os.path.commonpath([resolved, target_root]) == target_root
+        except ValueError:
+            inside_target = False
+        if lexical != resolved or not inside_target:
+            unsafe.append(source)
+    if unsafe:
+        print("account-map.py: refusing symlinked or out-of-target input(s): %s" % ", ".join(unsafe[:5]), file=sys.stderr)
+        return 2
     missing = [f for f in files if f.endswith(".rs") and not os.path.isfile(f)]
     if missing:
         print("account-map.py: skipped %d missing file(s): %s" % (len(missing), ", ".join(missing[:5])), file=sys.stderr)
@@ -1874,6 +1900,14 @@ def main(argv):
     uniq = [(("%s` @ `%s" % (f[0], home(f))) if len(homes[f[0]]) > 1 and home(f) else f[0],) + tuple(f[1:]) for f in uniq]
     text = render(srcs, entries, uniq, dispatchers, list(dict.fromkeys(needs)))
     if out_path:
+        resolved_out = os.path.realpath(os.path.abspath(out_path))
+        try:
+            output_inside = os.path.commonpath([resolved_out, target_root]) == target_root
+        except ValueError:
+            output_inside = False
+        if output_inside:
+            print("account-map.py: --out must be outside the target repository", file=sys.stderr)
+            return 2
         d = os.path.dirname(out_path)
         if d:
             os.makedirs(d, exist_ok=True)

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TodorBonchev/rust-auditor/schemas/run.schema.json",
+  "title": "Rust Auditor v2 run",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "created_at",
+    "mode",
+    "run_status",
+    "repository_identity",
+    "baseline_digest",
+    "skill_version",
+    "concern_ids",
+    "authorization"
+  ],
+  "properties": {
+    "schema_version": { "const": "2" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "mode": {
+      "enum": ["source-only", "validate", "repair", "ci-evidence", "fuzz", "deployment-verify"]
+    },
+    "run_status": { "enum": ["in_progress", "incomplete", "complete", "cancelled"] },
+    "repository_identity": { "type": "string", "minLength": 1 },
+    "baseline_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "skill_version": { "type": "string", "minLength": 1 },
+    "concern_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "authorization": {
+      "type": "object",
+      "required": ["target_writes", "project_execution", "network", "fuzz", "deployment"],
+      "additionalProperties": false,
+      "properties": {
+        "target_writes": { "type": "boolean" },
+        "project_execution": { "type": "boolean" },
+        "network": { "type": "boolean" },
+        "fuzz": { "type": "boolean" },
+        "deployment": { "type": "boolean" }
+      }
+    },
+    "required_patch_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+    "required_execution_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}

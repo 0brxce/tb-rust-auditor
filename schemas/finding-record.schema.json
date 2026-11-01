@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TodorBonchev/rust-auditor/schemas/finding-record.schema.json",
+  "title": "Rust Auditor v2 finding disposition",
+  "type": "object",
+  "required": [
+    "schema_version", "run_id", "baseline_digest", "producer_role", "producer_id", "created_at",
+    "fingerprint", "verdict", "title", "description", "trace"
+  ],
+  "properties": {
+    "schema_version": { "const": "2" },
+    "baseline_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "fingerprint": { "type": "string", "pattern": "^ra2-[0-9a-f]{32}$" },
+    "verdict": { "enum": ["confirmed", "needs_validation", "rejected"] },
+    "severity": { "enum": ["critical", "high", "medium", "low", "informational"] },
+    "trace": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["path", "start_line", "source_sha256", "evidence"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "start_line": { "type": "integer", "minimum": 1 },
+          "end_line": { "type": "integer", "minimum": 1 },
+          "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "evidence": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "verdict": { "const": "confirmed" } } },
+      "then": { "required": ["severity", "root_cause", "violated_invariant", "conditions", "containment", "impact", "remediation", "regression_direction"] }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "needs_validation" } } },
+      "then": { "required": ["claimed_root_cause", "blockers", "validation_plan"], "not": { "required": ["severity"] } }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "rejected" } } },
+      "then": { "required": ["reason"] }
+    }
+  ],
+  "additionalProperties": true
+}

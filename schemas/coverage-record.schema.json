@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TodorBonchev/rust-auditor/schemas/coverage-record.schema.json",
+  "title": "Rust Auditor v2 coverage record",
+  "type": "object",
+  "required": [
+    "schema_version", "run_id", "baseline_digest", "producer_role", "producer_id", "created_at",
+    "cell_id", "unit_id", "concern_id", "state", "method", "reviewed_paths",
+    "source_hashes", "review_attempts", "candidate_fingerprints", "evidence"
+  ],
+  "properties": {
+    "schema_version": { "const": "2" },
+    "baseline_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "cell_id": { "type": "string", "minLength": 1 },
+    "unit_id": { "type": "string", "minLength": 1 },
+    "concern_id": { "type": "string", "minLength": 1 },
+    "state": {
+      "enum": [
+        "planned", "in_review", "clean_reviewed", "candidate", "validated",
+        "lost", "not_run", "blocked", "not_applicable"
+      ]
+    },
+    "method": { "enum": ["source", "existing_ci", "sandboxed_runtime", "tool_lead"] },
+    "reviewed_paths": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+    "source_hashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
+    "review_attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["producer_id", "status"],
+        "properties": {
+          "producer_id": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["completed", "refused", "aborted", "timeout", "malformed"] }
+        }
+      }
+    },
+    "candidate_fingerprints": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^ra2-[0-9a-f]{32}$" }
+    },
+    "evidence": { "type": ["string", "array", "object"] }
+  },
+  "additionalProperties": true
+}

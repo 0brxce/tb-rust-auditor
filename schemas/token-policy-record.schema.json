@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TodorBonchev/rust-auditor/schemas/token-policy-record.schema.json",
+  "title": "Rust Auditor v2 per-flow token capability record",
+  "type": "object",
+  "required": [
+    "schema_version", "run_id", "baseline_digest", "producer_role", "producer_id", "created_at",
+    "flow_id", "unit_id", "flow_kind", "token_programs", "capabilities",
+    "accounting_policy", "admission_use_consistency", "trace"
+  ],
+  "properties": {
+    "schema_version": { "const": "2" },
+    "flow_id": { "type": "string", "minLength": 1 },
+    "unit_id": { "type": "string", "minLength": 1 },
+    "flow_kind": { "type": "string", "minLength": 1 },
+    "token_programs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+    "capabilities": {
+      "type": "object",
+      "required": [
+        "native_mint", "transfer_fee", "permanent_delegate", "transfer_hook", "cpi_guard",
+        "memo_transfer", "close_authority", "freeze_authority", "variable_account_size"
+      ],
+      "additionalProperties": true
+    },
+    "accounting_policy": { "type": ["object", "string"] },
+    "admission_use_consistency": { "type": ["object", "string"] },
+    "trace": { "type": "array", "minItems": 1 }
+  },
+  "additionalProperties": true
+}

@@ -1,105 +1,96 @@
 # Rust Auditor
 
-A security agent for Solana programs written in Rust - findings in minutes, not weeks.
+Rust Auditor is a defensive review skill for Rust Solana programs built with Anchor, native `solana-program`, Pinocchio, or Steel. Version 2 makes source-only review the default and records exactly what was reviewed, independently validated, repaired, and—only when requested—executed offline.
 
-Covers Anchor, native `solana-program` and Pinocchio programs. It runs a multi-agent engine - 12 parallel attacker agents, dedup, a four-gate judge,
-loop mode and a findings memory - with every agent rewritten for the Solana account model.
+It is designed for repository owners who want a repeatable pre-release review. It does not replace an independent professional audit or prove the absence of defects.
 
-Two things are specific to Solana:
+## What version 2 changes
 
-- **Account map.** Before the agents run, a script maps every instruction - its accounts and their
-  signer / owner / PDA constraints, its cross-program calls and the state it writes - and highlights
-  review leads such as an authority written with no signer check or a CPI to a program ID that is
-  not pinned. On native and Pinocchio code it follows checks made in helpers and in typed account
-  constructors, so they do not raise false leads.
-- **Exploit patterns.** Every agent carries a catalogue of real Solana incidents (Wormhole, Cashio,
-  Crema, Mango, Loopscale and more), published bug classes and lessons from public audit reports,
-  each with its source, mapped to the agent that hunts it.
-
-Built for:
-
-- **Solana devs** who want a security check before every commit
-- **Security researchers** looking for fast wins before a manual review
-- **Just about anyone** who wants an extra pair of eyes.
-
-Not a substitute for a formal audit - but the check you should never skip.
+- The default audit reads source and committed context only. It does not build the target, contact an RPC endpoint, install tools, or write into the target repository.
+- Audit artifacts live in a separate external run directory and bind to an immutable hash of the exact clean or dirty source state.
+- Coverage is an explicit source-unit × concern matrix. Refusals, timeouts, malformed results, and missing capabilities remain visible gaps.
+- A different reviewer validates every candidate, and another fresh reviewer checks every retained final record.
+- Account/CPI/`remaining_accounts` maps, Token-2022 policy per flow, framework/version differences, IDL/client agreement, and SBF/ELF provenance have dedicated review contracts.
+- Existing ordinary tests may run only under explicit `--validate`, with a reviewed offline sandbox and precise semantic labels. The former `--poc` mode is unsupported.
+- Repairs are linked to the original immutable findings and need independent patch review. Markdown, JSON, and SARIF reports carry a freshness watermark.
 
 ## Usage
 
-```
-Install https://github.com/TodorBonchev/rust-auditor and run rust auditor on the codebase
-```
+Install the skill from this repository using your agent's supported skill installer, then ask for the narrowest operation you need:
 
-```
-run rust auditor on *specified files*
+```text
+run rust auditor on this repository
 ```
 
-```
-update skill to latest version
-```
-
-More than one run per scan is loop mode. Each run is a full audit, and every run after the first is
-told what the earlier ones found, so it hunts new ground instead of the same bugs. You get one
-report at the end, not one per run.
-
-```
-run rust auditor in loop mode
+```text
+run rust auditor on programs/vault/src and include three independent review waves
 ```
 
-## Verify the real bugs (`--poc`)
-
-Pass `--poc` and, after judging, the skill tries to **prove** each High/Critical finding by writing
-and running a regression test in a scratch copy of your project. A bug that reproduces ships with a
-failing test you can keep (`PoC: CONFIRMED`); a finding that can't be reproduced drops to a lead
-(`PoC: NOT REPRODUCED`), so false positives fall out of the findings list. If the build toolchain
-isn't installed it says so rather than guessing (`PoC: UNVERIFIED`). It writes only under
-`.rust-auditor/runs/{stamp}/poc/` and **never touches your source or tests**. A plain scan runs no
-builds and is unaffected.
-
-```
-run rust auditor with --poc
+```text
+run rust auditor in repair mode and fix independently confirmed source defects
 ```
 
-## What it scans
+```text
+run rust auditor with --validate using only the repository's existing ordinary tests
+```
 
-By default, the `.rs` files of every on-chain program crate - a crate whose `[dependencies]`
-name `anchor-lang`, `solana-program`, `pinocchio` or a related framework crate - plus Rust
-deploy and admin scripts under `scripts/`, `script/`, `deploy/`, `admin/` and `src/bin/`. It
-skips `target/`, `.anchor/`, `node_modules/`, `vendor/`, `test-ledger/`, `migrations/`, tests,
-benches, examples, fuzz harnesses, `client/` / `sdk/` / `cli/` directories and off-chain client
-crates (RPC crates under `[dev-dependencies]` or a host-only `cfg(not(target_os = "solana"))`
-table do not make a program a client). Name any file on the command line to scan it anyway,
-including TypeScript deploy scripts.
+An audit request alone never authorizes target execution, fuzzing, network access, deployment checks, or source changes. Those are separate modes with separate permissions.
 
-The account map needs Python 3 (standard library only). Without it the scan still runs, with no
-map.
+## Review model
 
-Every agent also sees a **Build context** header: which framework each crate uses, the exact
-framework versions, and whether release builds have `overflow-checks` on (Cargo's release
-default is off, so integer overflow wraps in the deployed program). The setting is resolved
-**per workspace**: a nested or `exclude`d workspace is reported with its own value.
+Rust Auditor inventories each program and creates bounded source units, normally an instruction plus the account parser, state, helpers, CPIs, token operations, clients/IDL, and release context needed to reason about it. Each unit is reviewed across ten concern families:
 
-## The 12 agents
+1. account boundaries;
+2. PDA and account lifecycle;
+3. CPI boundaries;
+4. `remaining_accounts`;
+5. data layout, unsafe code, IDL and clients;
+6. arithmetic and value limits;
+7. Token and Token-2022 policy;
+8. state lifecycle and liveness;
+9. economic invariants; and
+10. governance and release provenance.
 
-| # | Agent | Focus |
-| - | ----- | ----- |
-| 1 | math-precision | Wrapping arithmetic without `overflow-checks`, `as` truncation, rounding direction, decimals, share inflation |
-| 2 | access-control | Missing signers, init front-running, PDA authorities that sign for anyone, signer forwarding through CPI |
-| 3 | economic-security | Pyth / Switchboard staleness and spoofing, Token-2022 extensions, flash loans, address squatting, compute exhaustion |
-| 4 | execution-trace | Stale accounts after CPI, write-back clobbering, duplicate accounts, instruction composition and introspection |
-| 5 | invariant | Conservation laws, donation, closed-account revival and re-creation, rent and `realloc` |
-| 6 | periphery | Validation helpers, layouts and deserialisation, `unsafe`, feature-flagged checks, hardcoded IDs |
-| 7 | first-principles | Assumptions with no name - identity, ordering, freshness, existence |
-| 8 | asymmetry | Paired instructions, Accounts-struct constraint diffs, Token vs Token-2022 and SOL vs SPL branches, settings fields a setter never writes |
-| 9 | account-validation | Every account of every instruction against eleven questions, every CPI, `remaining_accounts`, instruction data |
-| 10 | numerical-gap | Seams between precision, invariants and edges, including a fee base that changes on a capped fill |
-| 11 | trust-gap | Seams between access, economics and asymmetry |
-| 12 | flow-gap | Seams between execution, external programs and program intent |
+The pipeline separates source review, coverage criticism, candidate validation, final-record review, repair, patch review, and runtime evidence. A scanner alert or model hypothesis is never a finding by itself.
 
-## Tips
+## Modes
 
-- **Target hot programs.** Rather than scanning an entire repo, point the tool at the instruction files you're actively changing - plus `state.rs` and the `lib.rs` that dispatches them. Smaller scope means denser context for each agent and higher-signal findings.
-- **Use loop mode.** LLM output is non-deterministic — each pass can surface different vulnerabilities. Three passes is a good default: the later ones know what the earlier ones found, and you still get a single report.
-- **Read the report file.** Long scans print a short summary in the terminal; every finding and its fix is in `full-report.md`.
-- **Benchmarks.** `evals/` lists public Solana codebases and audit reports with documented bugs, so a run can be scored for recall and false positives. Strip comments from a benchmark copy first - educational repos name the bug in a comment (`evals/benchmarks.md`, section 0).
-- **Ignore `.rust-auditor/` in git.** Every scan writes its run files there, and `--memory` keeps a findings ledger there.
+| Mode | Target writes | Project execution | Network | Use |
+| --- | --- | --- | --- | --- |
+| `source-only` | no | no | no | Default full or focused review |
+| `validate` | no; scratch only | allowlisted existing checks | off | Ordinary regression/runtime evidence |
+| `repair` | explicitly authorized files | optional after patch review | off | Minimal source fixes |
+| `ci-evidence` | no | no new execution | no | Normalize trusted existing artifacts |
+| `fuzz` | scratch/corpus only | explicit reviewed harness | off | Separately requested bounded campaign |
+| `deployment-verify` | artifacts only | approved tools | explicit | Read-only release comparison |
+
+Runtime evidence stays specific: native unit, instruction harness (for example Mollusk), emulator transaction (for example LiteSVM), local integration (for example an offline Surfpool snapshot), fuzz, or deployment verification. These labels are not interchangeable.
+
+## Optional tools
+
+Rust Auditor can use already-installed, pinned tools when the selected mode allows execution and their capabilities are declared. It never installs, updates, or fetches them automatically. The maintained decision matrix covers dependency review, static and unsafe-code analysis, dynamic checks, formal tools, fuzz/property/mutation/coverage tools, and Solana-specific runtimes in [references/tool-landscape.md](references/tool-landscape.md).
+
+`references/account-map.py` is a standard-library, read-only inventory helper. Its output is a lead map that still requires source confirmation.
+
+## Artifacts and reports
+
+The skill stores canonical JSON/JSONL outside the target. Core record shapes are documented in `schemas/`; cross-file identity, independence, coverage, patch, runtime, and freshness invariants are checked by:
+
+```sh
+python3 scripts/validate_run.py <external-run-root>
+python3 scripts/render_report.py <external-run-root>
+python3 scripts/validate_run.py <external-run-root> --require-fresh-report
+```
+
+The rendered outputs are `REPORT.md`, `report.json`, and `report.sarif`. If canonical records change, the watermark becomes stale and publication/complete wording is blocked until rerendered.
+
+## Development
+
+Run the deterministic offline tests from this repository:
+
+```sh
+python3 -m unittest discover -s tests -v
+python3 /path/to/skill-creator/scripts/quick_validate.py .
+```
+
+The evaluation cases in `evals/` focus on observable v2 behavior: safe default routing, complete coverage accounting, independent hash-bound review, truthful runtime normalization, and report staleness detection.

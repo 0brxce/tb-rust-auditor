@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TodorBonchev/rust-auditor/schemas/cpi-map-record.schema.json",
+  "title": "Rust Auditor v2 CPI or remaining-accounts map record",
+  "type": "object",
+  "required": [
+    "schema_version", "run_id", "baseline_digest", "producer_role", "producer_id", "created_at",
+    "map_id", "unit_id", "kind", "trace"
+  ],
+  "properties": {
+    "schema_version": { "const": "2" },
+    "map_id": { "type": "string", "minLength": 1 },
+    "unit_id": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["cpi", "remaining_accounts"] },
+    "target": { "type": "object" },
+    "ordered_accounts": { "type": "array" },
+    "signer_seeds": { "type": "array" },
+    "privilege_forwarding": { "type": ["object", "array", "string"] },
+    "state_sync": { "type": ["object", "array", "string"] },
+    "return_data": { "type": ["object", "string"] },
+    "count_policy": { "type": ["object", "string"] },
+    "grouping": { "type": ["object", "array", "string"] },
+    "uniqueness": { "type": ["object", "array", "string"] },
+    "relationships": { "type": ["object", "array", "string"] },
+    "privilege_policy": { "type": ["object", "array", "string"] },
+    "trailing_policy": { "type": ["object", "string"] },
+    "trace": { "type": "array", "minItems": 1 }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TodorBonchev/rust-auditor/schemas/source-unit.schema.json",
+  "title": "Rust Auditor v2 source unit",
+  "type": "object",
+  "required": [
+    "schema_version", "run_id", "baseline_digest", "producer_role", "producer_id", "created_at",
+    "unit_id", "program", "entrypoint", "framework", "framework_version", "paths", "source_hashes", "context"
+  ],
+  "properties": {
+    "schema_version": { "const": "2" },
+    "framework": { "enum": ["anchor", "native", "pinocchio", "steel", "mixed", "unknown"] },
+    "framework_version": { "type": "string", "minLength": 1 },
+    "paths": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+    "source_hashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
+    "context": {
+      "type": "object",
+      "required": ["accounts", "state", "cpis", "remaining_accounts", "tokens", "idl_clients", "release"],
+      "properties": {
+        "accounts": { "type": "array" },
+        "state": { "type": "array" },
+        "cpis": { "type": "array" },
+        "remaining_accounts": { "type": "array" },
+        "tokens": { "type": "array" },
+        "idl_clients": { "type": "array" },
+        "release": { "type": "array" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
