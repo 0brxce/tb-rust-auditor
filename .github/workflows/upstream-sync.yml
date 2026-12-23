@@ -1,0 +1,87 @@
+name: Sync from upstream
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge upstream changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_VAR: ${{ vars.UPSTREAM_REPO }}
+        run: |
+          set -euo pipefail
+
+          # 1. Resolve upstream URL (optional vars.UPSTREAM_REPO override, otherwise fork parent)
+          UPSTREAM_INPUT="${UPSTREAM_VAR:-}"
+          if [ -z "$UPSTREAM_INPUT" ]; then
+            UPSTREAM_INPUT=$(curl -fsSL \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}" | jq -r '.parent.clone_url // empty')
+          fi
+
+          if [ -z "$UPSTREAM_INPUT" ]; then
+            echo "::error::Could not auto-detect upstream (not a GitHub fork) and vars.UPSTREAM_REPO is unset."
+            exit 1
+          fi
+
+          case "$UPSTREAM_INPUT" in
+            http://*|https://*|git@*) UPSTREAM_URL="$UPSTREAM_INPUT" ;;
+            *) UPSTREAM_URL="https://github.com/${UPSTREAM_INPUT%.git}.git" ;;
+          esac
+
+          echo "Syncing ${GITHUB_REPOSITORY} <- ${UPSTREAM_URL}"
+          git remote add upstream "$UPSTREAM_URL" 2>/dev/null || git remote set-url upstream "$UPSTREAM_URL"
+
+          # 2. Auto-detect upstream & local default branches (main, master, etc.)
+          UPSTREAM_BRANCH=$(git ls-remote --symref upstream HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2}')
+          UPSTREAM_BRANCH="${UPSTREAM_BRANCH:-main}"
+          LOCAL_BRANCH="${GITHUB_REF_NAME:-$(git symbolic-ref --short HEAD)}"
+
+          git fetch upstream "$UPSTREAM_BRANCH"
+
+          # 3. Exit cleanly if already up to date
+          if git merge-base --is-ancestor "upstream/$UPSTREAM_BRANCH" HEAD; then
+            echo "Already up to date with upstream/$UPSTREAM_BRANCH."
+            exit 0
+          fi
+
+          PRE_MERGE_SHA=$(git rev-parse HEAD)
+
+          # 4. Merge without committing yet; resolve any modify/delete conflicts cleanly
+          if ! git merge --no-commit --no-ff -X ours --allow-unrelated-histories "upstream/$UPSTREAM_BRANCH"; then
+            git diff --name-only --diff-filter=U | while IFS= read -r f; do
+              if git cat-file -e "$PRE_MERGE_SHA:$f" 2>/dev/null; then
+                git checkout "$PRE_MERGE_SHA" -- "$f"
+              else
+                git rm -f --ignore-unmatch -- "$f"
+              fi
+            done
+          fi
+
+          # 5. Strip all upstream .github/workflows additions/edits and restore ours BEFORE committing
+          git rm -rf --ignore-unmatch .github/workflows/ >/dev/null 2>&1 || true
+          if git cat-file -e "$PRE_MERGE_SHA:.github/workflows" 2>/dev/null; then
+            git checkout "$PRE_MERGE_SHA" -- .github/workflows/
+          fi
+
+          git commit --no-edit
+          git push origin "$LOCAL_BRANCH"
